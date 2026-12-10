@@ -268,11 +268,10 @@ to ensure your code follows the tidyverse style guide.
 
 If you use `changepointGA` in your research, please cite the article corresponding to the method used:
 
-- For `cptga()` and `cptgaisl()`, please cite:
+**For `cptga()` and `cptgaisl()`:**
 
-  Li, M., & Lu, Q. (2026). *changepointGA: An R package for Fast Changepoint Detection via Genetic Algorithm*. The R Journal.
+Li, M., & Lu, Q. (2026). *changepointGA: An R Package for Fast Changepoint Detection via Genetic Algorithms*. The R Journal, 18(4). https://doi.org/10.32614/RJ-2026-058
 
-- For `cptgascisl()`, please cite:
+**For `cptgascisl()`:**
 
-  Li, M. (2026). *Structured and Consensus-Guided Island Model Genetic Algorithm for Multiple Changepoint Detection*. Computational Statistics. In revision.
-
+Li, M. (2026). *Structured and Consensus-Guided Island Model Genetic Algorithm for Multiple Changepoint Detection*. Manuscript under revision for Computational Statistics.
