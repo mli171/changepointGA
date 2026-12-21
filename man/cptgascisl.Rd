@@ -32,13 +32,16 @@ cptgascisl(
   mutation = "mutation_birth_death_relocate",
   consensus = TRUE,
   native_consensus = TRUE,
-  consensus_radius = 2L,
+  consensus_radius = 5L,
   consensus_lambda = 0.5,
   consensus_candidates = 5L,
   local_refine = c("periodic", "final", "none"),
   local_every = 5L,
   local_radius = 5L,
   local_max_passes = 1L,
+  archive_prob = 0.1,
+  archive_rank_mix = 0.9,
+  archive_rank_decay = 0.5,
   ...
 )
 }
@@ -60,9 +63,8 @@ argument should be provided as a list. Each element in this list must specify th
 for a corresponding model order parameter, and the length of the list object of
 \code{prange} must match the number of order parameters to be estimated.}
 
-\item{popSize}{An integer representing the total number of individuals in each generation, which
-equal to the number of islands multiplied by the size of each island (i.e.,
-\code{popSize = numIslands × Islandsize}).}
+\item{popSize}{Total initial population size. Each island receives
+\code{floor(popSize / numIslands)} chromosomes; any remainder is unassigned.}
 
 \item{numIslands}{An integer representing the number of islands (sub-populations).}
 
@@ -82,31 +84,19 @@ creation of new chromosomes by the mutation operator.}
 
 \item{minDist}{The minimum length between two adjacent changepoints. Default value equals to one.}
 
-\item{mmax}{The maximum number of changepoints allowed in the time series data
-corresponds to the maximum possible length of \eqn{\boldsymbol{\tau}}.
-For a time series of length 1000 and we only want to detect the changepoint
-(\code{option="cp"}), the default value is 499. The suggested value should be
-based on the length of the time series. For instance, if a time series has
-length \eqn{N}, the recommended \code{mmax} should be \eqn{N/2-1}. It is suggested to
-add the number of model hyperparameters if both changepoint detection and
-model order selection tasks are of-interested simultaneously
-(\code{option="both"}).}
+\item{mmax}{The maximum number of changepoints. If \code{NULL}, the default
+is \code{floor(N / 2 - 1)}.}
 
-\item{lmax}{The maximum possible length of the chromosome representation.
-For a time series of length 1000 and we only want to detect the changepoint
-(\code{option="cp"}), the default value is 501. The suggested value should be
-based on the length of the time series. For instance, if a time series has
-length \eqn{N}, the recommended \code{lmax} should be \eqn{2+N/2-1}. It is suggested to
-add the number of model hyperparameters if both changepoint detection and
-model order selection tasks are of-interested simultaneously (\code{option="both"}).}
+\item{lmax}{The maximum chromosome length, including the count, model-order
+parameters, changepoint locations, and final delimiter. If \code{NULL}, the
+default is \code{mmax + length(prange) + 2}.}
 
 \item{maxMig}{An integer indicates the maximum number of migrations. After
 conducting \code{maxMig} migrations, the island model GA stops.}
 
-\item{maxgen}{An integer indicates the maximum number of generations that each
-island (subpopulation) undergoes before migration. It also determines the
-frequency of migration. The migration will occur after \code{maxgen} generations
-for each island (sub-population).}
+\item{maxgen}{The number of objective evaluations of offspring per island
+per migration cycle. Initial population and refinement evaluations are
+not included in this budget.}
 
 \item{maxconv}{An integer value is also used for algorithm termination. If
 the overall best-fitted value remains unchanged after \code{maxconv}
@@ -116,21 +106,20 @@ consecutive migrations, the island model GA will terminate.}
 indicates the task is changepoint detection only. \code{"both"} indicates the
 task will include both changepoint detection and model order selection.}
 
-\item{monitoring}{A logical value with either \code{TRUE} or \code{FALSE},
-indicating whether to print out summarized results (current best fitness
-function value and its corresponding \eqn{C}) for each generation from the GA.}
+\item{monitoring}{Whether to print the best objective value after each
+migration cycle.}
 
-\item{parallel}{A logical value with \code{TRUE} or \code{FALSE}, indicating
-whether to use multiple cores for parallel computation. Different from the
-basic GA, in this approach, each island evolves independently. New population
-generation—including parent selection, crossover, and mutation—is processed
-independently and in parallel for each island, further saving computation
-time. Once the new population generation is complete, the migration operator
-is performed sequentially.}
+\item{parallel}{If \code{TRUE}, evaluate the initial population in parallel
+using \pkg{foreach} and \pkg{doParallel}. The default is \code{FALSE}.
+On macOS and Linux this uses the multicore backend; Windows uses a PSOCK
+cluster. Archive updates, island evolution, migration, and refinement
+remain sequential. For parallel use, the objective must be deterministic
+and suitable for use in worker processes; pass required data as arguments
+or capture them in a closure.}
 
-\item{nCore}{An integer indicates the number of cores utilized in parallel
-computing. For the island model GA, the number of cores used in parallel is
-set to the \code{numIslands} for convenience.}
+\item{nCore}{The number of initialization workers, capped at
+\code{numIslands}. With \code{NULL}, use up to the number of detected cores
+and islands. One worker uses the sequential path.}
 
 \item{tol}{An numerical value with the default value of \code{1e-05}. The
 tolerance level that helps evaluate whether the two iterations have the same
@@ -139,14 +128,9 @@ fitness value, which aids in determining GA termination.}
 \item{seed}{An integer with the default value of \code{NULL}. An single
 integer allows function produce reproducible results.}
 
-\item{popInitialize}{A function or sourced function name character string.
-It should be designed for initializing a population. The default population
-initialization is random initialization with some imposed constraints. See
-\code{\link{random_population}} for example. The function returned object is
-a matrix, \code{pop}. The users can specified their own \code{population}
-function. It could also be a matrix object, which contain the user specified
-chromosome. By default, each column represents one individual chromosome.
-See \code{\link{random_population}} for details.}
+\item{popInitialize}{A function or function name used to initialize the
+population. It must return a matrix with one chromosome per column.
+The default is \code{\link{random_population}}.}
 
 \item{suggestions}{A list object. Default value is \code{NULL}. Each element
 includes better or more reasonable guessed changepoints locations, which will
@@ -178,18 +162,16 @@ specified probability \code{pmutation}. The default mutation operator for
 SC-IMGA is \code{\link{mutation_birth_death_relocate}}, which applies a
 birth, death, or relocation move to the child chromosome.}
 
-\item{consensus}{A logical value indicating whether cross-island consensus
-guidance is used. When \code{TRUE}, a consensus score is constructed from
-the best chromosome on each island after each migration cycle.}
+\item{consensus}{Whether to enable cross-island consensus guidance. Archive
+sampling remains available when consensus is disabled.}
 
-\item{native_consensus}{A logical value indicating whether the current
-consensus score is passed directly to mutation operators that support
-consensus-guided birth, death, and relocation moves.}
+\item{native_consensus}{Whether to use consensus within each mutation move.
+A custom mutation operator must accept \code{consensus_by_K} to use this
+level of guidance.}
 
-\item{consensus_radius}{A nonnegative integer specifying the neighborhood
-radius used when constructing the cross-island consensus score. An island
-contributes support to a time point if its best chromosome contains a
-changepoint within this radius.}
+\item{consensus_radius}{A nonnegative integer giving the voting radius. For
+the target changepoint count, a donor island supports a position if its
+archive entry contains a changepoint within this radius.}
 
 \item{consensus_lambda}{A numerical value in \eqn{[0,1)} controlling the
 strength of consensus guidance. A value of zero removes consensus weighting.}
@@ -213,18 +195,32 @@ from the current changepoint location considered during local refinement.}
 \item{local_max_passes}{A positive integer specifying the maximum number of
 sequential refinement passes through all changepoints.}
 
-\item{...}{additional arguments that will be passed to the fitness function.}
+\item{archive_prob}{Probability of drawing a mutation parent from the current
+island's archive instead of using population selection and crossover.
+The default is 0.10.}
+
+\item{archive_rank_mix}{Fraction of archive sampling probability assigned to
+rank-based weights; the remainder is uniform across eligible counts.
+The default is 0.90.}
+
+\item{archive_rank_decay}{Exponential decay rate of archive sampling weights
+with objective rank. The default is 0.50.}
+
+\item{...}{Additional arguments passed to the objective and population
+initializer when accepted by those functions.}
 }
 \value{
-Return an object class \code{cptgascisl-class}. See
-\code{\link{cptgascisl-class}} for a more detailed description.
+An object of class \code{cptgascisl}. The \code{search_diagnostics}
+attribute records initialization, offspring, and refinement objective
+evaluations, as well as the number of refinement calls. See
+\code{\link{cptgascisl-class}} for details.
 }
 \description{
 Perform the structured and consensus-guided island model genetic algorithm
 (SC-IMGA) for multiple changepoint detection. The method extends the standard
-island model genetic algorithm by incorporating structured birth-death-relocate
-mutation, cross-island consensus guidance, consensus-guided candidate selection,
-and optional objective refinement.
+island model genetic algorithm with a changepoint-count-stratified archive,
+structured birth-death-relocate mutation, two levels of cross-island consensus
+guidance, and optional objective refinement.
 }
 \details{
 For any pre-specified time series model with a specified set of changepoint locations,
@@ -243,32 +239,42 @@ locations. \eqn{\boldsymbol{s}} contains the integer-valued parameter for time
 series model structure specification, such as AR, MA, or PAR orders.
 If no model order selection is desired, then \eqn{\boldsymbol{s}} is omitted
 and the GA detects changepoints only. The changepoint locations in
-\eqn{\boldsymbol{\tau}} are encoded as integer values between 2 and \eqn{N},
-allowing the length of \eqn{\boldsymbol{\tau}} to vary dynamically with \eqn{m}.
+\eqn{\boldsymbol{\tau}} are integer indices subject to boundary and
+minimum-spacing constraints. Their number can vary across chromosomes.
 The value \eqn{N+1} is appended at the end of \eqn{C} to serve as a delimiter
 marking the boundary of the chromosome.
 
 
-SC-IMGA maintains multiple genetic algorithm populations, referred to as islands,
-which evolve independently between migration steps. After each migration cycle,
-the best chromosome from each island is used to construct a cross-island consensus
-score over candidate changepoint locations. For each time point, the consensus
-score is the proportion of island-best configurations containing a changepoint
-within \code{consensus_radius} of that location.
+Each island has a population and a separate archive. For each observed
+changepoint count, the archive keeps the best chromosome evaluated by that
+island, even if the chromosome did not enter its population. With probability
+\code{archive_prob}, a search step samples a parent from the island's own
+archive and skips crossover. If an archived count other than the current
+population best's count is available, only those alternative counts are
+eligible. Eligible counts are sampled using a mixture of uniform and
+objective-rank weights.
+
+For a given island and target changepoint count, consensus uses only the
+archive entries at that count from the other islands. The score at a time
+point is the proportion of those islands with at least one changepoint
+within \code{consensus_radius}. An island contributes at most one vote per
+position. Votes are updated whenever a corresponding archive entry is
+added or improved, rather than only at migration.
 
 By default, SC-IMGA uses the structured birth-death-relocate mutation operator
 \code{mutation_birth_death_relocate}. A birth move adds one changepoint, a death
 move removes one changepoint, and a relocate move changes the location of one
 existing changepoint while preserving the number of changepoints.
 
-Consensus guidance can operate at two levels. When
-\code{native_consensus = TRUE}, the current consensus score is supplied to the
-mutation operator so that birth and relocation moves can favor strongly supported
-locations, while death and relocation source selection can favor weakly supported
-changepoints. In addition, \code{consensus_candidates} mutation proposals can be
-independently generated from the same pre-mutation chromosome. These proposals
-are weighted according to their agreement with the consensus structure, and one
-proposal is selected for objective-function evaluation.
+Consensus guidance operates at two levels. When \code{native_consensus = TRUE},
+the default mutation operator queries consensus at the count that would
+result from the move: one more for birth, one fewer for death, and the same
+count for relocation. Added locations favor stronger support and removed
+locations favor weaker support. The second level samples one of
+\code{consensus_candidates} proposals using their agreement with the
+consensus for their respective changepoint counts. Only the selected
+proposal is scored using the objective. When no consensus is available,
+within-move choices are unguided and the proposal-level score is neutral.
 
 The strength of consensus guidance is controlled by
 \code{consensus_lambda}. A value of zero removes consensus weighting, whereas
@@ -280,13 +286,15 @@ number of changepoints and sequentially searches feasible integer locations
 within \code{local_radius} of each current changepoint. A changepoint location
 is updated only if the corresponding objective value strictly improves.
 
-With \code{local_refine = "periodic"}, the best chromosome from each island is
-refined every \code{local_every} migration cycles. With
-\code{local_refine = "final"}, only the overall best chromosome is refined after
-the evolutionary search terminates. Setting \code{local_refine = "none"}
+With \code{local_refine = "periodic"}, the best chromosome on each island is
+refined immediately after migration at intervals of \code{local_every} cycles.
+An accepted refinement also updates the archive if it improves the entry for
+that count. With \code{local_refine = "final"}, only the overall best chromosome
+is refined after the search terminates. Setting \code{local_refine = "none"}
 disables objective refinement.
 
-Setting \code{consensus = FALSE} disables cross-island consensus guidance.
+Setting \code{consensus = FALSE} disables both levels of cross-island consensus
+but leaves archive sampling enabled.
 Setting \code{native_consensus = FALSE} disables within-move consensus guidance.
 Setting \code{consensus_candidates = 1} disables multiple-proposal
 consensus-guided candidate selection.

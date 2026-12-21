@@ -91,3 +91,21 @@ test_that("zero consensus weight reproduces unguided BDR mutation", {
   
   expect_equal(res1, res2)
 })
+
+
+test_that("BDR uses consensus at the changepoint count after birth", {
+  seen_K <- integer(0)
+  res <- mutation_birth_death_relocate(
+    child = c(0L, 81L, rep(0L, 40L)),
+    minDist = 5L, pchangepoint = 0.01, lmax = 42L, mmax = 40L, N = 80L,
+    consensus_lambda = 1,
+    consensus_by_K = function(K) {
+      seen_K <<- K
+      score <- numeric(80L)
+      score[30L] <- 1
+      score
+    }
+  )
+  expect_equal(seen_K, 1L)
+  expect_equal(res[1:3, 1], c(1L, 30L, 81L))
+})

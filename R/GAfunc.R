@@ -196,9 +196,9 @@ new_population_Island <- function(ObjFunc, prange, selection, crossover, mutatio
 #' among the feasible operation types.
 #'
 #' The operator can be used as an unguided BDR mutation or as a
-#' consensus-guided BDR mutation. When \code{consensus_score} is provided and
-#' \code{consensus_lambda > 0}, the cross-island consensus information is used
-#' to guide the locations involved in birth, death, and relocation moves.
+#' consensus-guided BDR mutation. When a consensus score is provided directly
+#' or through \code{consensus_by_K}, and \code{consensus_lambda > 0}, the score
+#' guides the locations involved in birth, death, and relocation moves.
 #'
 #' @details
 #' For a chromosome
@@ -217,7 +217,7 @@ new_population_Island <- function(ObjFunc, prange, selection, crossover, mutatio
 #' one third. When only one or two operations are feasible, the probability is
 #' redistributed equally among the available operations.
 #'
-#' If \code{consensus_score = NULL} or \code{consensus_lambda = 0}, the
+#' If no consensus score is available or \code{consensus_lambda = 0}, the
 #' operator performs unguided BDR mutation. Otherwise, consensus information
 #' guides the mutation. Birth locations with stronger consensus support receive
 #' larger sampling weights. During a death move, changepoints with weaker
@@ -243,11 +243,17 @@ new_population_Island <- function(ObjFunc, prange, selection, crossover, mutatio
 #' @param N The sample size of the time series.
 #' @param consensus_score An optional numerical vector of length \code{N}
 #' containing the consensus support score for each candidate location.
-#' The default value is \code{NULL}, corresponding to unguided BDR mutation.
+#' The default value is \code{NULL}. Used only when \code{consensus_by_K}
+#' is not supplied.
 #' @param consensus_lambda A numerical value controlling the strength of
 #' consensus guidance. A value of zero gives unguided BDR mutation. Larger
 #' values give greater weight to the consensus score. The default is \code{0}.
-#'
+#' @param consensus_by_K Optional function taking the changepoint count after
+#' the selected move: \eqn{K+1} for birth, \eqn{K-1} for death, and \eqn{K}
+#' for relocation. It returns a support vector of length \code{N}, or
+#' \code{NULL} for unguided mutation at that count. If supplied, it takes
+#' precedence over \code{consensus_score}.
+#' 
 #' @return A one-column integer matrix containing the mutated chromosome.
 #'
 #' @references
@@ -269,7 +275,8 @@ mutation_birth_death_relocate <- function(
     mmax,
     N,
     consensus_score = NULL,
-    consensus_lambda = 0
+    consensus_lambda = 0,
+    consensus_by_K = NULL
 ) {
   
   child <- as.integer(child)
@@ -342,6 +349,10 @@ mutation_birth_death_relocate <- function(
   }
   
   operation <- sample(possible_operations, 1L)
+  if (is.function(consensus_by_K)) {
+    target_K <- K + switch(operation, birth = 1L, death = -1L, relocate = 0L)
+    consensus_score <- consensus_by_K(target_K)
+  }
   
   if (operation == "birth") {
     if (is.null(consensus_score) || consensus_lambda <= 0) {

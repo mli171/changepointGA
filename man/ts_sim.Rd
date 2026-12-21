@@ -32,9 +32,9 @@ ts_sim(
 
 \item{d}{A nonnegative integer for the order of differencing in the ARIMA model. Default is 0, which reduces to an ARMA model.}
 
-\item{Delta}{The parameter vector contains the changepoint parameters for time series mean function.}
+\item{Delta}{A numeric parameter vector of mean offsets relative to the baseline, one for each segment after the first.}
 
-\item{CpLoc}{A vector contains the changepoint locations range from \eqn{1\leq\tau\leq T_{s}}.}
+\item{CpLoc}{A vector of strictly increasing integer changepoint locations in \eqn{\{1, \ldots, T_s - 1\}}. Each location is the last observation of the preceding segment. For example, \code{CpLoc = 50} means the new segment starts at observation 51.}
 
 \item{seed}{The random seed for simulation reproducibility.}
 }
@@ -71,10 +71,9 @@ The error process \eqn{e_t} can be:
 
 The mean structure \eqn{\mu_t} is specified through \code{XMat} and
 \code{beta}, and changepoint effects can be introduced as
-\deqn{\mu_t = X_t^\top \beta + \Delta_1 I(t \ge \tau_1) + \cdots +
-\Delta_m I(t \ge \tau_m),}
-where \eqn{1 \le \tau_1 < \cdots < \tau_m \le T_s} are changepoint
-locations and \eqn{\Delta_1, \ldots, \Delta_m} are changepoint magnitudes.
+\deqn{\mu_t = X_t^\top \beta + \sum_{j=1}^{m} \Delta_j I(\tau_j < t \leq \tau_{j+1}),}
+where \eqn{1 \leq \tau_1 < \cdots < \tau_m < T_s} and
+\eqn{\tau_{m+1} = T_s}. The first segment has no offset.
 }
 \examples{
 ##### M1: Time series observations are IID

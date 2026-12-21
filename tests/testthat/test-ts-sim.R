@@ -91,4 +91,5 @@ test_that("ts_sim works with ARIMA(1,1,1) terms", {
   expect_equal(attr(sim, "arEff"), 0.5)
   expect_equal(attr(sim, "maEff"), -0.3)
   expect_equal(attr(sim, "diffEff"), 1)
+  expect_equal(as.numeric(attr(sim, "mu"))[c(25L, 26L, 75L, 76L)], c(0.5, 2.5, 2.5, -1.5))
 })

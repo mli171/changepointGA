@@ -73,7 +73,7 @@ abline(v = CpLocT, lty = "dashed", col = "blue", lwd = 2)
 
 ## Segmentation sample mean calculation and plotting
 m <- length(CpLocT)
-tauclc <- c(1, CpLocT, Ts + 1)
+tauclc <- c(1, CpLocT + 1, Ts + 1)
 seg.len <- diff(tauclc)
 ff <- rep(0:m, times = seg.len)
 Xseg <- split(myts, ff)
@@ -81,7 +81,7 @@ mu.seg <- unlist(lapply(Xseg, mean), use.names = F)
 for (i in 1:(m + 1)) {
   segments(
     x0 = tauclc[i], y0 = mu.seg[i],
-    x1 = tauclc[i + 1], y1 = mu.seg[i],
+    x1 = tauclc[i + 1L] - 1L, y1 = mu.seg[i],
     col = "red", lty = "dashed", lwd = 2
   )
 }
@@ -205,28 +205,28 @@ plot(resIslandchangepointGA, data = myts)
 
 ## Structured and consensus-guided island model GA
 
-The structured and consensus-guided island model GA can be implemented using
-the `cptgascisl()` function. It retains the basic island model structure of
-`cptgaisl()` while introducing structured birth-death-relocate mutation,
-cross-island consensus guidance, consensus-guided mutation candidate selection,
-and objective-based local refinement.
+The `cptgascisl()` function retains the island model structure of `cptgaisl()`
+and adds a changepoint-count-stratified archive, structured and consensus-guided
+birth-death-relocate (BDR) mutation, and objective-based local refinement.
+Each island stores its best chromosome for each changepoint count encountered.
+The search can sample a parent from the island's own archive, favoring counts
+with better objective values while retaining a chance to explore other counts.
 
-The default mutation operator is `mutation_birth_death_relocate()`, which
-performs one feasible birth, death, or relocation operation on the changepoint
-configuration. When consensus guidance is enabled, information from the best
-solutions across islands is used to guide mutation toward changepoint locations
-with stronger cross-island support.
+The default mutation operator, `mutation_birth_death_relocate()`, adds,
+removes, or relocates a changepoint. Consensus is computed from the archives
+of the other islands at the changepoint count *after* the move. It is used
+first to guide the choice of locations within each move and then to select
+among `consensus_candidates` proposals. Only the selected proposal is evaluated
+with the objective function. The `consensus_lambda` argument controls the
+strength of guidance, and `consensus_radius` defines the neighborhood used
+to measure support for a location.
 
-The strength of consensus guidance can be controlled using
-`consensus_lambda`, while `consensus_radius` determines the neighborhood used
-to construct the consensus score. The argument `consensus_candidates`
-specifies the number of mutation proposals considered during consensus-guided
-candidate selection.
-
-Objective refinement can be controlled using `local_refine`. The available
-options are `"none"`, `"final"`, and `"periodic"`. Under periodic refinement,
-the best solution from each island is locally refined every `local_every`
-migration cycles.
+The `local_refine` argument accepts `"none"`, `"final"`, or `"periodic"`.
+With the default `"periodic"` setting, the best chromosome on each island is
+refined immediately after migration every `local_every` cycles. With `"final"`,
+only the overall best chromosome is refined after the search terminates.
+Refinement keeps the changepoint count fixed and accepts a location change
+only if it improves the objective value.
 
 ```{r}
 tim5 <- Sys.time()
@@ -312,7 +312,7 @@ plot(resSCIslandchangepointGA_parallel, data = myts)
 
 ## Changepoint configuration distance calculation
 
-It is important to measure how different the estimated changepoint configuration away from the true configuration used in data generation. The pairwise distance metric proposed by Shi et al. (2022) can help quantify such differences. We implemented and included the method via the `cpDist()` function in this package.
+It is important to measure how different the estimated changepoint configuration away from the true configuration used in data generation. The pairwise distance metric proposed by Shi et al. (2022) can help quantify such differences. We implemented and included the method via the `cpt_dist()` function in this package.
 
 ```{r}
 truetau <- c(50, 150)
@@ -323,8 +323,8 @@ cpt_dist(tau1 = truetau, tau2 = esttau, N = N)
 
 ## References
 
-Li, M., & Lu, Q. *changepointGA: An R Package for Fast Changepoint Detection
-via Genetic Algorithms*. Accepted for publication in *The R Journal*.
+Li, M., & Lu, Q. (2026). changepointGA: An R Package for Fast Changepoint
+Detection via Genetic Algorithms. *The R Journal*, *18*(4). <https://doi.org/10.32614/RJ-2026-058>
 
 Li, M. (2026). *Structured and Consensus-Guided Island Model Genetic Algorithm
 for Multiple Changepoint Detection*. Manuscript submitted for publication.

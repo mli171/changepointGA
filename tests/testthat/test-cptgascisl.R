@@ -29,7 +29,7 @@ test_that("cptgascisl returns a cptgascisl object with sensible slots", {
   
   expect_true(res@consensus)
   expect_true(res@native_consensus)
-  expect_equal(res@consensus_radius, 2)
+  expect_equal(res@consensus_radius, 5)
   expect_equal(res@consensus_lambda, 0.5)
   expect_equal(res@consensus_candidates, 5)
   expect_equal(res@local_refine, "periodic")

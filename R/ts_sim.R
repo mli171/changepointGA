@@ -10,8 +10,8 @@
 #' @param phi A vector for the autoregressive (AR) parameters for AR part.
 #' @param theta A vector for the moving average (MA) parameters for MA part.
 #' @param d A nonnegative integer for the order of differencing in the ARIMA model. Default is 0, which reduces to an ARMA model.
-#' @param Delta The parameter vector contains the changepoint parameters for time series mean function.
-#' @param CpLoc A vector contains the changepoint locations range from \eqn{1\leq\tau\leq T_{s}}.
+#' @param Delta A numeric parameter vector of mean offsets relative to the baseline, one for each segment after the first.
+#' @param CpLoc A vector of strictly increasing integer changepoint locations in \eqn{\{1, \ldots, T_s - 1\}}. Each location is the last observation of the preceding segment. For example, \code{CpLoc = 50} means the new segment starts at observation 51.
 #' @param seed The random seed for simulation reproducibility.
 #' @details
 #' The simulated time series \eqn{Z_t, t = 1, \ldots, T_s} is generated from
@@ -28,10 +28,9 @@
 #'
 #' The mean structure \eqn{\mu_t} is specified through \code{XMat} and
 #' \code{beta}, and changepoint effects can be introduced as
-#' \deqn{\mu_t = X_t^\top \beta + \Delta_1 I(t \ge \tau_1) + \cdots +
-#' \Delta_m I(t \ge \tau_m),}
-#' where \eqn{1 \le \tau_1 < \cdots < \tau_m \le T_s} are changepoint
-#' locations and \eqn{\Delta_1, \ldots, \Delta_m} are changepoint magnitudes.
+#' \deqn{\mu_t = X_t^\top \beta + \sum_{j=1}^{m} \Delta_j I(\tau_j < t \leq \tau_{j+1}),}
+#' where \eqn{1 \leq \tau_1 < \cdots < \tau_m < T_s} and
+#' \eqn{\tau_{m+1} = T_s}. The first segment has no offset.
 #'
 #' @return The simulated time series with attributes:
 #' \itemize{
@@ -118,14 +117,14 @@ ts_sim <- function(Ts, beta, XMat, sigma, phi = NULL, theta = NULL, d = 0,
     if (is.null(CpLoc)) {
       stop("Changepoint effects invalid!")
     } else {
-      if (any(CpLoc > Ts) | any(CpLoc < 0)) {
+      if (any(CpLoc >= Ts) | any(CpLoc < 1)) {
         stop("Changepoint effects invalid!")
       }
       if (length(Delta) != length(CpLoc)) {
         stop("Changepoint effects invalid!")
       }
       # changepoints
-      tmptau <- unique(c(CpLoc, Ts + 1))
+      tmptau <- unique(c(CpLoc + 1, Ts + 1))
       CpMat <- matrix(0, nrow = Ts, ncol = length(tmptau) - 1)
       for (i in 1:NCOL(CpMat)) {
         CpMat[tmptau[i]:(tmptau[i + 1] - 1), i] <- 1
