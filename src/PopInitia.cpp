@@ -198,7 +198,7 @@ arma::vec uniform_crossover(arma::vec& mom, arma::vec& dad, List prange, int min
         if(tmptau >= N-minDist){break;} // boundary changepoints limits
       }
 
-      if(tmpm >= parents_count-1){break;} // if the number of changepoints of child is larger than parents, break
+      if(tmpm >= parents_count){break;} // if the number of changepoints of child is larger than parents, break
 
       temp = parents(tmpm);
 
@@ -206,7 +206,7 @@ arma::vec uniform_crossover(arma::vec& mom, arma::vec& dad, List prange, int min
         tmptau = temp;
       }else{
         tmpm = tmpm + 1;
-        if(tmpm >= child_mmax){break;}
+        if(tmpm >= parents_count){break;}
         tmptau = parents(tmpm);
       }
 
